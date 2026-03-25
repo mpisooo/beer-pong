@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beer Pong — Sfide Random</title>
+<meta name="theme-color" content="#101320">
+<style>
+  :root { color-scheme: dark light; }
+  * { box-sizing: border-box; }
+  body{
+    margin:0; min-height:100dvh; display:grid; place-items:center;
+    background:#101320; color:#fff;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;
+  }
+  .wrap{ width:min(920px, 100%); padding:24px; }
+  .card{
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15);
+    border-radius:16px; padding:22px; backdrop-filter: blur(6px);
+  }
+  h1{ margin:0 0 12px; font-size:clamp(22px,4vw,32px); display:flex; align-items:center; gap:.5rem;}
+  .mode{ display:flex; gap:10px; flex-wrap:wrap; margin:4px 0 14px; }
+  .mode button{
+    border:none; border-radius:12px; padding:10px 14px; font-weight:700; cursor:pointer;
+    background:#1d263b; color:#fff; border:1px solid rgba(255,255,255,.15);
+  }
+  .mode button[data-active="true"]{ outline:2px solid #22d3ee; }
+  .badge{
+    display:inline-block; padding:6px 10px; border-radius:999px; font-weight:800; font-size:12px; letter-spacing:.3px;
+    vertical-align:middle; margin-left:.5rem;
+  }
+  .F{ background:#2b9348; color:#06130a; } /* Facile */
+  .M{ background:#ffd166; color:#3a2f00; } /* Medio */
+  .D{ background:#ef476f; color:#360310; } /* Difficile */
+  .challenge{ font-size:clamp(20px,4.2vw,30px); line-height:1.25; margin:16px 0 22px; }
+  .row{ display:flex; gap:12px; flex-wrap:wrap; }
+  .row button{
+    appearance:none; border:none; border-radius:12px; padding:14px 18px; font-size:16px; font-weight:800; cursor:pointer;
+    color:#0b1020; background:linear-gradient(135deg,#06d6a0,#1b9fff);
+  }
+  .ghost{ background:#1d263b; color:#fff; border:1px solid rgba(255,255,255,.2); }
+  .small{ font-size:12px; opacity:.75; margin-top:12px; }
+  details{ margin-top:14px; }
+  textarea{ width:100%; min-height:160px; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,.2); background:#0f1426; color:#fff; }
+  code{ background:rgba(255,255,255,.09); padding:2px 6px; border-radius:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>🍻 Beer Pong — Sfida casuale
+      <span id="levelBadge" class="badge F" title="Livello">FACILE</span>
+    </h1>
+
+    <div class="mode" aria-label="Modalità / livello">
+      <button id="btn-auto" data-active="true" title="Pesca da tutti i livelli in modo casuale">🎲 Auto</button>
+      <button id="btn-f" class="F" title="Solo Facili">Facile</button>
+      <button id="btn-m" class="M" title="Solo Medie">Medio</button>
+      <button id="btn-d" class="D" title="Solo Difficili">Difficile</button>
+    </div>
+
+    <div id="out" class="challenge">Tocca “Prossima sfida” per iniziare!</div>
+
+    <div class="row">
+      <button id="btn-next">Prossima sfida</button>
+      <button id="btn-share" class="ghost">Condividi</button>
+      <button id="btn-reset" class="ghost" title="Ricrea il mazzo (niente doppioni finché non finisce)">Reset</button>
+    </div>
+
+    <details>
+      <summary>✏️ Modifica/aggiungi sfide (salvate in locale su questo dispositivo)</summary>
+      <p class="small">Formato: <code>[F|M|D] testo sfida</code> — una per riga. Esempio: <code>[M] 10 flessioni o bevi 2</code></p>
+      <textarea id="editor"></textarea><br>
+      <div class="row" style="margin-top:10px;">
+        <button id="btn-save" class="ghost">Salva lista locale</button>
+        <button id="btn-defaults" class="ghost">Ripristina default</button>
+      </div>
+    </details>
+
+    <p class="small">
+      Le sfide **non si ripetono** finché non finiscono nel livello selezionato (o in *Auto*).  
+      Suggerimento: genera un **QR code** con l’URL di questa pagina e mettilo vicino al tavolo. Drink responsibly ✌️
+    </p>
+  </div>
+</div>
+
+<script>
+/* ========= CONFIG DI DEFAULT (puoi cambiarla) ========= */
+const DEFAULT_LIST = [
+  // FACILI (F)
+  "[F] Bevi 1 sorso con la mano non dominante",
+  "[F] Brinda con l’avversario di fronte: 1 sorso a testa",
+  "[F] Parla con accento straniero fino al tuo prossimo tiro",
+  "[F] Dai un ‘cinque’ a tutti i compagni prima di tirare",
+  "[F] Scegli un compagno: se segna al prossimo tiro, bevi tu 1 sorso",
+  "[F] Ballo di 5 secondi, poi tira",
+  "[F] Scatta un selfie di squadra (chi rifiuta beve 1)",
+  "[F] Chi ha i calzini più colorati sceglie chi beve 1 sorso",
+  "[F] Tiro a occhi socchiusi (se sbagli bevi 1)",
+  "[F] Cambia posto con qualcuno del tuo team per un turno",
+
+  // MEDIE (M)
+  "[M] 10 jumping jacks o bevi 2 sorsi",
+  "[M] Tiro a rovescio (dietro la schiena). Se sbagli, bevi 2",
+  "[M] Parla solo in rima fino alla fine del turno, altrimenti bevi 1",
+  "[M] Lancia il dado virtuale (1–3 bevi 1, 4–6 passi la sfida a un avversario)",
+  "[M] Scegli un avversario: se entrambi mancate il prossimo tiro, bevete 1 a testa",
+  "[M] Fai il ‘telecronista’ di un tiro dell’avversario: se ride, beve 1 (altrimenti bevi tu 1)",
+  "[M] Mano non dominante + distanza mezzo passo indietro",
+  "[M] Il capitano avversario decide: mini-penitenza o bevi 2",
+  "[M] Tieni in equilibrio un tappo sulla testa mentre tiri; se cade, bevi 1",
+  "[M] Reroll jolly: puoi scartare questa sfida ma bevi 1 sorso",
+
+  // DIFFICILI (D)
+  "[D] 10 flessioni o bevi 3 sorsi",
+  "[D] Tiro a occhi chiusi; se non entri, bevi 3",
+  "[D] Parla solo in dialetto fino al tuo prossimo punto (se ti dimentichi, bevi 1 ogni volta)",
+  "[D] Sfida un avversario al ‘muro del silenzio’: chi parla per primo beve 2",
+  "[D] Tiro con rimbalzo sul tavolo obbligatorio; se fallisci, bevi 2",
+  "[D] Scegli un compagno: se non segna entro due turni, bevete entrambi 1",
+  "[D] Dita a forbice (morra cinese) con un avversario: chi perde beve 2",
+  "[D] Senza scarpe per un turno (oppure bevi 2)",
+  "[D] Tiro con mano non dominante da un passo extra indietro; se fallisci, bevi 2",
+  "[D] Scegli l’avversario che deve bere 1 se tu segni subito; se non segni, bevi 2"
+];
+
+/* ========= LOGICA ========= */
+const LS_KEY = "bp_list_v2";
+const LS_POOL = "bp_pool_v2"; // per livello o auto: chiavi distinte
+const LEVELS = { F: "FACILE", M: "MEDIO", D: "DIFFICILE" };
+const LEVEL_CLASSES = { F:"F", M:"M", D:"D" };
+
+let mode = "AUTO"; // AUTO | F | M | D
+
+function parseList(rawList){
+  // ritorna [{lvl:'F'|'M'|'D', text:'...'}]
+  return rawList.map(line => {
+    const m = line.match(/^\s*\[([FMD])\]\s*(.+)$/i);
+    if(!m) return null;
+    return { lvl: m[1].toUpperCase(), text: m[2].trim() };
+  }).filter(Boolean);
+}
+function getList(){
+  const saved = localStorage.getItem(LS_KEY);
+  const arr = saved ? JSON.parse(saved) : DEFAULT_LIST.slice();
+  return parseList(arr);
+}
+function setList(rawArr){
+  localStorage.setItem(LS_KEY, JSON.stringify(rawArr));
+  // reset pool di tutti i modi
+  for(const key of Object.keys(localStorage)){
+    if(key.startsWith(LS_POOL)) localStorage.removeItem(key);
+  }
+}
+function poolKey(){
+  return `${LS_POOL}_${mode}`;
+}
+function getPoolIndexes(list){
+  // filtra per livello in base a mode
+  let indexes = list.map((_,i)=>i);
+  if(mode !== "AUTO"){
+    indexes = indexes.filter(i => list[i].lvl === mode);
+  }
+  // se pool inesistente o vuoto -> inizializza
+  let pool = localStorage.getItem(poolKey());
+  if(!pool){
+    localStorage.setItem(poolKey(), JSON.stringify(indexes));
+    return indexes.slice();
+  }
+  const arr = JSON.parse(pool);
+  if(arr.length === 0){
+    localStorage.setItem(poolKey(), JSON.stringify(indexes));
+    return indexes.slice();
+  }
+  return arr;
+}
+function setPoolIndexes(arr){
+  localStorage.setItem(poolKey(), JSON.stringify(arr));
+}
+function pick(){
+  const list = getList();
+  let pool = getPoolIndexes(list);
+  // se non ci sono elementi del livello scelto, fallback: AUTO
+  if(pool.length === 0){
+    const any = list.length ? Math.floor(Math.random()*list.length) : -1;
+    if(any>=0) return list[any];
+    return {lvl:"F", text:"(Nessuna sfida disponibile)"};
+  }
+  const r = Math.floor(Math.random()*pool.length);
+  const idx = pool.splice(r,1)[0];
+  setPoolIndexes(pool);
+  return list[idx];
+}
+function render(item){
+  const out = document.getElementById('out');
+  const badge = document.getElementById('levelBadge');
+  out.textContent = item.text;
+  badge.textContent = LEVELS[item.lvl] || item.lvl;
+  badge.className = `badge ${LEVEL_CLASSES[item.lvl]||"F"}`;
+}
+function next(){ render(pick()); }
+function resetPool(){
+  // reset solo del pool della modalità corrente
+  localStorage.removeItem(poolKey());
+  next();
+}
+async function share(){
+  const text = document.getElementById('out').textContent;
+  try{
+    await navigator.share({ title:"Beer Pong — Sfida", text, url: location.href });
+  }catch{
+    await navigator.clipboard.writeText(text);
+    alert("Sfida copiata negli appunti!");
+  }
+}
+function setMode(m){
+  mode = m;
+  // UI highlight
+  document.querySelectorAll('.mode button').forEach(b => b.dataset.active = "false");
+  document.getElementById('btn-auto').dataset.active = (m==="AUTO").toString();
+  document.getElementById('btn-f').dataset.active    = (m==="F").toString();
+  document.getElementById('btn-m').dataset.active    = (m==="M").toString();
+  document.getElementById('btn-d').dataset.active    = (m==="D").toString();
+  // cambia badge al volo (senza estrarre)
+  const badge = document.getElementById('levelBadge');
+  if(m==="AUTO"){ badge.textContent="AUTO"; badge.className="badge M"; }
+  else { badge.textContent=LEVELS[m]; badge.className=`badge ${LEVEL_CLASSES[m]}`; }
+}
+
+function syncEditor(){
+  const list = (localStorage.getItem(LS_KEY) ? JSON.parse(localStorage.getItem(LS_KEY)) : DEFAULT_LIST.slice());
+  document.getElementById('editor').value = list.join("\n");
+}
+function saveList(){
+  const raw = document.getElementById('editor').value
+              .split("\n").map(s=>s.trim()).filter(Boolean);
+  // convalida formato
+  const parsed = parseList(raw);
+  if(parsed.length === 0){
+    alert("Formato non valido. Usa righe tipo: [M] 10 flessioni o bevi 2");
+    return;
+  }
+  setList(raw);
+  alert("Lista aggiornata! Il mazzo è stato rimescolato.");
+  next();
+}
+function loadDefaults(){
+  setList(DEFAULT_LIST.slice());
+  syncEditor();
+  alert("Ripristinata la lista di default. Mazzo rimescolato.");
+  next();
+}
+
+/* === Init === */
+addEventListener('load', ()=>{
+  // Bind UI
+  document.getElementById('btn-next').onclick   = next;
+  document.getElementById('btn-share').onclick  = share;
+  document.getElementById('btn-reset').onclick  = resetPool;
+  document.getElementById('btn-auto').onclick   = ()=>setMode("AUTO");
+  document.getElementById('btn-f').onclick      = ()=>setMode("F");
+  document.getElementById('btn-m').onclick      = ()=>setMode("M");
+  document.getElementById('btn-d').onclick      = ()=>setMode("D");
+  document.getElementById('btn-save').onclick   = saveList;
+  document.getElementById('btn-defaults').onclick = loadDefaults;
+
+  // Modalità iniziale
+  setMode("AUTO");
+  // Editor
+  syncEditor();
+  // Prima estrazione
+  next();
+});
+</script>
+</body>
+</html>
